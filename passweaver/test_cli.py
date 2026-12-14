@@ -129,6 +129,14 @@ class MainDispatchTests(unittest.TestCase):
             code = cli.main(['-f', 'caps'])
         self.assertEqual(code, 130)
 
+    def test_main_reports_oserror(self):
+        # A generator subprocess (e.g. PRINCE) that cannot start on this platform
+        # raises OSError; cli.main must report it, not let it escape.
+        with mock.patch.object(cli.runner, 'run',
+                               side_effect=OSError('exec format error')):
+            code = cli.main(['-f', 'caps'])
+        self.assertEqual(code, 2)
+
     def test_bad_engine_skips_run(self):
         with mock.patch.object(cli.runner, 'run') as run:
             code = cli.main(['-f', 'caps', '-v', 'v4'])

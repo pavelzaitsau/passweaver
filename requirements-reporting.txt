@@ -1,0 +1,12 @@
+# Dependencies for the hybrid-v4/reporting statistics and charts.
+# The core project and the passweaver CLI are standard-library only; these are
+# needed only to run hybrid-v4/reporting (analyze.py, build.py) and its tests.
+#
+# Install:  python3 -m pip install -r requirements-reporting.txt
+# Then run_tests.py includes the reporting tests automatically.
+#
+# Tested with CPython 3.11 through 3.15.
+# matplotlib is floored at 3.9, the first release with numpy 2 ABI support, so a
+# constrained resolver cannot pair an older matplotlib with numpy 2.
+numpy>=1.26,<3
+matplotlib>=3.9,<4

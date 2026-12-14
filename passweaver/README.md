@@ -63,6 +63,8 @@ bin/passweaver -f caps/ -t deep --max-total 4h --yes
 | `--list` | List networks and exit | off |
 | `--dry-run` | Show the plan without cracking | off |
 | `--yes` | Skip the confirmation prompt | off |
+| `--progress`, `--no-progress` | Print per-network progress while cracking | on |
+| `--progress-interval` | Seconds between progress lines | 15 |
 
 ## Time modes
 
@@ -93,6 +95,21 @@ estimate, and asks for confirmation. Use `--max-total` to cap the whole run.
 
 Candidates stream through a pipe and are never written to disk unless `--keep`
 is set. This keeps a multi-billion candidate budget off the filesystem.
+
+## Progress
+
+While a network cracks, `passweaver` prints a progress line every
+`--progress-interval` seconds:
+
+```text
+  25.0% · 45.0k/180.0k cand · elapsed 30s · eta 1m30s
+```
+
+The percent is candidates fed against the network's budget. The ETA
+extrapolates from the generation rate measured so far, so it tracks the real
+bottleneck, candidate generation, rather than a fixed clock. A network that
+cracks early stops before it reaches 100%. Pass `--no-progress` to silence the
+lines, and raise `--progress-interval` for a long run to keep the output short.
 
 ## Output
 

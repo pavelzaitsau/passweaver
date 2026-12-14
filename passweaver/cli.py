@@ -4,6 +4,7 @@ Discover captures, extract handshakes, generate V5.1 candidates per network
 and stream them into hashcat. Only the V5.1 engine is supported.
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -53,6 +54,10 @@ def build_parser():
                         help='show the plan without cracking')
     parser.add_argument('--yes', action='store_true',
                         help='skip the confirmation prompt')
+    parser.add_argument('--progress', action=argparse.BooleanOptionalAction, default=True,
+                        help='print per-network progress while cracking (default: on)')
+    parser.add_argument('--progress-interval', type=int, default=15, metavar='SECS',
+                        help='seconds between progress lines (default: 15)')
     return parser
 
 
@@ -64,6 +69,8 @@ def _validate(args):
         raise runner.RunError('--jobs must be >= 1')
     if args.rate is not None and args.rate <= 0:
         raise runner.RunError('--rate must be positive')
+    if args.progress_interval <= 0:
+        raise runner.RunError('--progress-interval must be positive')
     if args.max_total:
         planning.parse_duration(args.max_total)      # raises ValueError on bad input
     if args.lang:
@@ -74,13 +81,22 @@ def _validate(args):
 
 
 def main(argv=None):
+    # Recovered passphrases are secrets. Deny group and other on everything this
+    # process creates (output directory, cracked.txt, report.json, the potfile,
+    # candidate lists). The runner and report module also create these paths with
+    # explicit 0600/0700 modes, so the umask is a backstop rather than the only
+    # protection; this call closes the window for anything created before those
+    # explicit modes land.
+    os.umask(0o077)
     args = build_parser().parse_args(argv)
     args.interactive = sys.stdin.isatty() and sys.stdout.isatty()
     try:
         _validate(args)
         return runner.run(args)
     except (runner.RunError, deps.MissingDependency, hashcat.HashcatError,
-            RuntimeError, ValueError) as exc:
+            RuntimeError, ValueError, OSError) as exc:
+        # OSError covers a generator subprocess (e.g. PRINCE) that cannot start
+        # on this platform, which would otherwise escape as an uncaught traceback.
         print('passweaver: {}'.format(exc), file=sys.stderr)
         return 2
     except KeyboardInterrupt:

@@ -5,10 +5,14 @@ directory and yields password candidates for one network at a time, sized to
 a cracker rate and a time checkpoint. We import it rather than shelling out so
 candidates can be streamed straight into hashcat.
 """
+import subprocess
 import sys
 from pathlib import Path
 
 VERSION = 'v5.1'
+# PRINCE only generates for the budget beyond the protected 600s checkpoint, so
+# a mode at or below this does not need the pinned PRINCE binary.
+PROTECTED_SECONDS = 600
 _V51 = Path(__file__).resolve().parent.parent / 'hybrid-v5.1'
 
 _v5 = None
@@ -59,6 +63,45 @@ def budget_for(rate, until):
     if until not in _hybrid.CHECKPOINTS:
         raise ValueError('invalid_checkpoint')
     return next(p['total_candidates'] for p in plans if p['seconds'] == until)
+
+
+def needs_prince(until):
+    """True if a run to this checkpoint reaches the PRINCE generator."""
+    return until > PROTECTED_SECONDS
+
+
+def prince_ready():
+    """Report whether the pinned PRINCE binary can run on this platform.
+
+    Returns (ok, reason). V5.1 pins one macOS ARM64 PRINCE binary; on another
+    platform starting it raises OSError (exec format error), which otherwise
+    surfaces only deep in candidate generation, after the costly protected
+    prefix. Probing it up front lets a run fail fast with a clear message. A
+    tampered or missing binary (check_prince raising) is also reported as not
+    ready, with the reason.
+
+    The probe only checks that the binary can execute on this platform, not that
+    a generation run would succeed; any exit code counts as runnable.
+    """
+    _load()
+    try:
+        manifest = _v5.check_prince()
+    except (OSError, ValueError) as exc:
+        return False, 'PRINCE generator unavailable: {}'.format(exc)
+    binary = _v5.ROOT / manifest['binary']
+    try:
+        proc = subprocess.Popen(
+            [str(binary), '--version'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    except OSError as exc:
+        return False, ('PRINCE binary cannot run on this platform ({}); '
+                       'it is pinned to macOS ARM64').format(exc)
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    return True, ''
 
 
 def candidate_stream(context, rate, until):
